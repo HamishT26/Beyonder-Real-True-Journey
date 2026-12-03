@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
@@ -94,18 +93,27 @@ def observe(root, name):
 
 def numeric_vector_equal(left, right):
     """Compare a finite 1-D JSON number vector without float-casting integer inputs."""
-    for vector in (left, right):
-        if not isinstance(vector, (list, tuple, np.ndarray)) or np.ndim(vector) != 1 or len(vector) == 0:
+    def ratios(vector):
+        if not isinstance(vector, (list, tuple, np.ndarray)):
             raise ValueError("Expected a nonempty numeric vector")
+        if (isinstance(vector, np.ndarray) and vector.ndim != 1) or not len(vector):
+            raise ValueError("Expected a nonempty numeric vector")
+        result = []
         for value in vector:
-            if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
+            # NumPy duration scalars also inherit np.integer. Their dtype kind
+            # identifies them before conversion could erase their units.
+            kind = value.dtype.kind if isinstance(value, np.generic) else None
+            if type(value) is int or kind in ("i", "u"):
+                result.append((int(value), 1))
+            elif type(value) is float or kind == "f":
+                if not np.isfinite(value):
+                    raise ValueError("Expected a finite number")
+                result.append(value.as_integer_ratio())
+            else:
                 raise ValueError("Expected a JSON number")
-            if isinstance(value, (float, np.floating)) and not math.isfinite(value):
-                raise ValueError("Expected a finite number")
-    # Object arrays preserve integer precision, including in mixed numeric vectors.
-    def exact_array(values):
-        return np.array([v.item() if isinstance(v, np.generic) else v for v in values], dtype=object)
-    return bool(np.array_equal(exact_array(left), exact_array(right)))
+        return np.array(result, dtype=object)
+
+    return bool(np.array_equal(ratios(left), ratios(right)))
 
 
 def verify(raw, root):

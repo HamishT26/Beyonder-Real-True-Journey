@@ -80,6 +80,17 @@ class RegisterTests(unittest.TestCase):
         self.assertTrue(numeric_vector_equal(sample,sample))
         self.assertTrue(sample.flags.writeable)
 
+    def test_time_values_are_distinct_from_json_numbers(self):
+        for values in ([np.timedelta64(1, "ns")], np.array([1], dtype="timedelta64[ns]"),
+                       [np.datetime64("2026-12-03")], [np.complex128(1)]):
+            with self.subTest(vector=values), self.assertRaises(ValueError):
+                numeric_vector_equal(values, [1])
+
+    def test_floating_point_values_compare_as_exact_ratios(self):
+        self.assertTrue(numeric_vector_equal([np.float32(1.5)], [1.5]))
+        self.assertFalse(numeric_vector_equal([np.float32(0.1)], [0.1]))
+        self.assertTrue(numeric_vector_equal([np.uint64(2**63 + 1)], [2**63 + 1]))
+
     def test_no_broadcast_or_nonfinite_values(self):
         self.assertFalse(numeric_vector_equal([1],[1,1]))
         for values in ([],[True],[float("nan")],[[1,2]]):
